@@ -7,7 +7,7 @@
  *
  * Endpoint returns JSON:
  *   {
- *     sheetUrls: [{ name, url }],
+ *     sheetUrls: [{ name, url, gid, tabName, error }],   // gid resolved by tab name
  *     salaries: {
  *       team:    [{ name, salary, bankAccount }],   // salary = FULL MONTHLY
  *       drivers: [{ name, salary, bankAccount }],
@@ -39,7 +39,7 @@ const AppData = (() => {
 
     const state = {
         raw:       EMPTY_RAW,       // exactly as received from the server
-        sheetUrls: [],              // [{ name, url }]
+        sheetUrls: [],              // [{ name, url, gid, tabName, error }]
         salaries:  { team: [], drivers: [] },   // [{ name, dailySalary, bankAccount }]
     };
 
@@ -70,8 +70,17 @@ const AppData = (() => {
                 drivers: Array.isArray(sal.drivers) ? sal.drivers : [],
             },
         };
+        // gid / tabName / error are resolved server-side by tab NAME
+        // (see resolveTab_() in apps-script/Code.gs). An older Apps Script
+        // deployment returns no gid → allowanceChecker falls back to the URL gid.
         state.sheetUrls = state.raw.sheetUrls
-            .map(r => ({ name: (r.name || '').toString().trim(), url: (r.url || '').toString().trim() }))
+            .map(r => ({
+                name:    (r.name || '').toString().trim(),
+                url:     (r.url  || '').toString().trim(),
+                gid:     (r.gid === null || r.gid === undefined || r.gid === '') ? null : String(r.gid),
+                tabName: (r.tabName || '').toString().trim(),
+                error:   (r.error   || '').toString().trim(),
+            }))
             .filter(r => r.name || r.url);
         state.salaries = {
             team:    deriveSalaries(state.raw.salaries.team),

@@ -168,7 +168,7 @@ against a master tracking file.
 - **Team Utilization table**: Name, Days Worked (unique days via Set),
   Utilization % (`Math.ceil(days/13×100)`). Team members only — drivers
   excluded. Sorted by days worked descending, then alphabetically.
-- Data Sources table: rows loaded vs matched per coordinator sheet
+- Data Sources table: tab read, rows loaded vs matched per coordinator sheet
 
 **Per Person tabs** (present in all Allowance Checker workbooks):
 - Each employee gets their own dedicated worksheet tab named after them
@@ -278,6 +278,43 @@ Both login and save POST with
 `Content-Type: text/plain` to avoid a CORS preflight (Apps Script can't
 answer OPTIONS). `list.xlsx` is retired (no fallback).
 
+### Allowance Checker: coordinator tab is picked by NAME, not gid
+Each coordinator spreadsheet keeps the **current year** in a tab named
+after the coordinator with no year (e.g. `"Mahmoud El-Gendy Tracking"`,
+`"Islam Mousa"`). Column A **Sheet Name** of the `Google Sheets URLs` tab
+holds that exact tab name.
+
+- **Resolution happens in Apps Script.** `resolveTab_()` in `Code.gs`
+  (called from `readUrls_()`) opens each spreadsheet with
+  `SpreadsheetApp.openByUrl`, finds the tab whose name matches Sheet Name
+  (case-insensitive, trimmed, multiple spaces collapsed — one real tab is
+  `"Ahmed Abdelaziz  Tracking"`), and returns
+  `{ name, url, gid, tabName, error }`. Each row has its own try/catch,
+  so one inaccessible sheet gives `error: "Cannot open sheet: …"` instead
+  of breaking the whole response.
+- **Tabs that are never read:** `List`, year tabs (any name matching
+  `/\b(19|20)\d{2}\b/`, e.g. `"2025"`, `"2018-2019"`,
+  `"Ashraf Tracking 2021"`), and `"Copy of …"` tabs. A match on one of
+  these returns an `error`, not a gid. No match at all returns
+  `"Tab '<name>' not found — tabs are: …"`.
+- **Client:** `appData.js` keeps `gid`, `tabName`, `error` on each
+  `sheetUrls[]` item. In `fetchGoogleSheets()`, an item with `error` is
+  skipped (not fetched) and shown as `"[Sheet name]: <error>"` in Errors
+  & Warnings. `buildExportUrl(url, gid)` uses the resolved gid. Only when
+  the endpoint returned **no** gid (older Apps Script) does it fall back
+  to the gid in the link, with the warning
+  `"[Sheet name]: tab resolved from link, not by name — update Apps Script"`.
+- **Data Sources table** has a **Tab read** column showing the real tab
+  name used for each coordinator, so you can check at a glance that every
+  sheet read its current tab.
+- **Year-end workflow:** rename the current tab to the year (`"2026"`),
+  then create a new current tab with the coordinator name again. No
+  change to the URL list is needed as long as the new tab name equals
+  Sheet Name. The renamed tab is rejected automatically (year pattern).
+- **Requirements:** the Apps Script web app must be **redeployed** after
+  this change, and the account it runs as must have access to **every**
+  coordinator spreadsheet (first run asks to re-authorise).
+
 **Redeploy gotcha:** editing `apps-script/Code.gs` has no effect until
 the Apps Script web app is redeployed. To keep the same `/exec` URL,
 edit the **existing** deployment (Deploy → Manage deployments → pencil →
@@ -291,7 +328,7 @@ must then be pasted into `APPLIST_ENDPOINT` in `appData.js`.
 - `sw.js` caches all static assets for offline use
 - **Always bump the cache version string in `sw.js` before
   pushing any update**
-- Current cache version: `task-tracker-v2.197`
+- Current cache version: `task-tracker-v2.198`
 - Version format: always two digits after the dot (e.g. `v2.10`,
   `v2.11`) — never single digit minor (not `v2.9`)
 
@@ -436,3 +473,19 @@ The Vacation Allowance column resolves to the actual EGP amount (each
 person's `dailySalary` from `AppData`) rather than the raw flag text.
 The total row sums Allowance and Vacation Allowance independently.
 Start Time, End Time, and Role columns are excluded by design.
+
+---
+
+## Lessons
+
+### gid-based links break when tabs are renamed or copied
+The Allowance Checker used to build each CSV export URL from the `gid`
+in the stored Google Sheet link. A gid belongs to the tab, not to its
+name, so it **follows the tab when it is renamed**: after the year-end
+rename (`"Kareim Fathy Tracking"` → `"2025"`) the link kept pointing at
+the old-year tab. Ahmed Abdelaziz's link pointed at an old
+`"Copy of …"` tab. Old-year rows with the same Month/Half values leaked
+into the current period's allowance. Fix: resolve the tab **by name**
+in Apps Script (see "coordinator tab is picked by NAME, not gid"), reject
+year and "Copy of" tabs, and show the tab read in the Data Sources table.
+Don't go back to trusting the gid in the URL.

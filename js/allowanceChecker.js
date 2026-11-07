@@ -107,14 +107,22 @@ const AllowanceChecker = (() => {
     }
 
     /**
-     * Build a CSV export URL from any Google Sheets share/edit link.
+     * Build a CSV export URL for a coordinator sheet.
+     * Uses the gid resolved server-side by tab NAME (Apps Script) when present.
+     * Only when the endpoint returned no gid (older Apps Script deployment)
+     * does it fall back to the gid in the stored link — `fromLink` flags that.
      * Returns null when the URL is not a recognisable Sheets URL.
      */
-    function buildExportUrl(url) {
-        const id  = extractSheetId(url);
-        const gid = extractGid(url);
+    function buildExportUrl(url, resolvedGid) {
+        const id = extractSheetId(url);
         if (!id) return null;
-        return `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`;
+        const hasResolved = resolvedGid !== null && resolvedGid !== undefined && resolvedGid !== '';
+        const gid = hasResolved ? resolvedGid : extractGid(url);
+        return {
+            url: `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`,
+            gid,
+            fromLink: !hasResolved,
+        };
     }
 
     /* ── Parse raw 2-D array → unified row objects ───────────── */
@@ -151,35 +159,48 @@ const AllowanceChecker = (() => {
     /* ── Fetch all Google Sheets and combine ─────────────────── */
     /**
      * @param {Function} onProgress  (stepIndex, totalSteps, sheetName) => void
-     * @returns {{ rows: object[], warnings: string[], sourceCounts: Map }}
+     * @returns {{ rows: object[], warnings: string[], sourceCounts: Map, sourceTabs: Map }}
      */
     async function fetchGoogleSheets(onProgress) {
-        const urlList = AppData.getSheetUrls();   // [{ name, url }]
+        const urlList = AppData.getSheetUrls();   // [{ name, url, gid, tabName, error }]
 
         if (!urlList.length) {
             return {
                 rows:         [],
                 warnings:     ['No Google Sheet URLs found in the app list (Settings tab) — nothing to fetch.'],
                 sourceCounts: new Map(),
+                sourceTabs:   new Map(),
             };
         }
 
         const allRows     = [];
         const warnings    = [];
         const sourceCounts = new Map();   // name → row count
+        const sourceTabs   = new Map();   // name → tab label actually read
 
         for (let i = 0; i < urlList.length; i++) {
-            const { name, url } = urlList[i];
+            const { name, url, gid, tabName, error } = urlList[i];
             onProgress(i, urlList.length, name);
 
-            const exportUrl = buildExportUrl(url);
-            if (!exportUrl) {
-                warnings.push(`"${name}": could not parse as a Google Sheets URL — skipped.`);
+            // Tab could not be resolved by name (missing / year tab / Copy of /
+            // no access) — never fall back to the link's gid; skip the sheet.
+            if (error) {
+                warnings.push(`${name}: ${error}`);
                 continue;
             }
 
+            const exp = buildExportUrl(url, gid);
+            if (!exp) {
+                warnings.push(`"${name}": could not parse as a Google Sheets URL — skipped.`);
+                continue;
+            }
+            if (exp.fromLink) {
+                warnings.push(`${name}: tab resolved from link, not by name — update Apps Script`);
+            }
+            sourceTabs.set(name, exp.fromLink ? `(from link, gid ${exp.gid})` : (tabName || `gid ${exp.gid}`));
+
             try {
-                const res = await fetch(exportUrl, { cache: 'no-store' });
+                const res = await fetch(exp.url, { cache: 'no-store' });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
                 const csvText = await res.text();
@@ -201,7 +222,7 @@ const AllowanceChecker = (() => {
             }
         }
 
-        return { rows: allRows, warnings, sourceCounts };
+        return { rows: allRows, warnings, sourceCounts, sourceTabs };
     }
 
     /* ── Month / Half filtering ──────────────────────────────── */
@@ -1427,7 +1448,7 @@ const AllowanceChecker = (() => {
     }
 
     /* ── Results display ─────────────────────────────────────── */
-    function showResults(monthName, halfLabel, sourceCounts, filteredSourceCounts, totalRows, filteredCount, people, grandTotal) {
+    function showResults(monthName, halfLabel, sourceCounts, sourceTabs, filteredSourceCounts, totalRows, filteredCount, people, grandTotal) {
         $('allowanceResultsSummary').textContent = `${monthName} — ${halfLabel}`;
 
         /* ── Stat cards ─────────────────────────────────────── */
@@ -1508,6 +1529,7 @@ const AllowanceChecker = (() => {
             return `
                 <tr>
                     <td>${esc(name)}</td>
+                    <td>${esc(sourceTabs.get(name) || '—')}</td>
                     <td class="allowance-td-num">${loaded}</td>
                     <td class="allowance-td-num ${matched === 0 ? 'allowance-count--zero' : 'allowance-count'}">${matched}</td>
                 </tr>
@@ -1521,11 +1543,12 @@ const AllowanceChecker = (() => {
                     <thead>
                         <tr>
                             <th>Coordinator / Sheet</th>
+                            <th>Tab read</th>
                             <th class="allowance-th-num">Rows loaded</th>
                             <th class="allowance-th-num">Matched</th>
                         </tr>
                     </thead>
-                    <tbody>${sourceRows || '<tr><td colspan="3" class="allowance-empty">No data</td></tr>'}</tbody>
+                    <tbody>${sourceRows || '<tr><td colspan="4" class="allowance-empty">No data</td></tr>'}</tbody>
                 </table>
             </div>
         `;
@@ -1579,7 +1602,7 @@ const AllowanceChecker = (() => {
             const urlList = AppData.getSheetUrls();
             const total   = urlList.length;
 
-            const { rows, warnings: fetchWarnings, sourceCounts } =
+            const { rows, warnings: fetchWarnings, sourceCounts, sourceTabs } =
                 await fetchGoogleSheets((stepIdx, stepTotal, sheetName) => {
                     const pct = total > 0
                         ? 10 + Math.round((stepIdx / stepTotal) * 75)
@@ -1713,7 +1736,7 @@ const AllowanceChecker = (() => {
             hideProgress();
 
             state.results = { monthVal, monthName, half, halfLabel, masterSheets, people, grandTotal };
-            showResults(monthName, halfLabel, sourceCounts, filteredSourceCounts, rows.length, filteredRows.length, people, grandTotal);
+            showResults(monthName, halfLabel, sourceCounts, sourceTabs, filteredSourceCounts, rows.length, filteredRows.length, people, grandTotal);
             showIssues(repeatedErrors, missingNames, jcWarnings, generalIssues);
 
         } catch (err) {

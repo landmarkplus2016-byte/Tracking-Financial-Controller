@@ -1,6 +1,22 @@
 /**
  * AppList backend — Google Apps Script Web App
  * ─────────────────────────────────────────────────────────────────────
+ * ⚠ REDEPLOY AFTER EVERY EDIT: changes here do nothing until you go to
+ *   Deploy → Manage deployments → (pencil) → Version: New version → Deploy.
+ *   Editing the existing deployment keeps the same /exec URL.
+ *
+ * ⚠ ACCESS: readUrls_() opens every coordinator spreadsheet
+ *   (SpreadsheetApp.openByUrl) to resolve the tab by NAME. The account the
+ *   web app executes as ("Me") must have at least view access to EVERY
+ *   coordinator spreadsheet, or that row returns an error. The first run
+ *   after this change will ask you to re-authorise (spreadsheet scope).
+ *
+ * TAB RESOLUTION: column A "Sheet Name" is the name of the coordinator's
+ *   CURRENT-year tab (e.g. "Mahmoud El-Gendy Tracking"). The gid in the
+ *   stored URL is ignored by the app whenever a resolved gid is returned.
+ *   Year tabs ("2025", "Ashraf Tracking 2021") and "Copy of …" tabs are
+ *   rejected even if they match by name.
+ * ─────────────────────────────────────────────────────────────────────
  * Backs the "Settings" admin tab of the Telecom tracking web app.
  * Reads/writes the list data that used to live in list.xlsx.
  *
@@ -102,12 +118,61 @@ function rows_(name) {
   return sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
 }
 
+// Case-insensitive, whitespace-normalised key for tab-name matching
+// (one real tab is "Ahmed Abdelaziz  Tracking" with a double space).
+function normTab_(s) {
+  return String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+var YEAR_TAB_RE = /\b(19|20)\d{2}\b/;
+var COPY_TAB_RE = /^copy of\b/i;
+
+// Find the coordinator's current tab by name and return its gid.
+function resolveTab_(name, url) {
+  var out = { name: name, url: url, gid: null, tabName: '', error: '' };
+  if (!name) { out.error = 'Sheet Name is empty — cannot resolve the tab.'; return out; }
+  if (!url)  { out.error = 'URL is empty.'; return out; }
+
+  try {
+    var ss     = SpreadsheetApp.openByUrl(url);
+    var sheets = ss.getSheets();
+    var want   = normTab_(name);
+    var match  = null;
+    for (var i = 0; i < sheets.length; i++) {
+      if (normTab_(sheets[i].getName()) === want) { match = sheets[i]; break; }
+    }
+
+    if (!match) {
+      out.error = "Tab '" + name + "' not found — tabs are: " +
+        sheets.map(function (s) { return s.getName(); }).join(', ');
+      return out;
+    }
+
+    var real = match.getName();
+    if (YEAR_TAB_RE.test(real)) {
+      out.error = "Tab '" + real + "' is a year tab — set Sheet Name to the current tab (no year).";
+      return out;
+    }
+    if (COPY_TAB_RE.test(real.trim())) {
+      out.error = "Tab '" + real + "' is a \"Copy of\" tab — set Sheet Name to the current tab.";
+      return out;
+    }
+
+    out.gid     = match.getSheetId();
+    out.tabName = real;
+  } catch (err) {
+    out.error = 'Cannot open sheet: ' + (err && err.message ? err.message : err);
+  }
+  return out;
+}
+
 function readUrls_() {
   return rows_(URLS_TAB)
     .map(function (r) {
       return { name: String(r[0] || '').trim(), url: String(r[1] || '').trim() };
     })
-    .filter(function (o) { return o.name || o.url; });
+    .filter(function (o) { return o.name || o.url; })
+    .map(function (o) { return resolveTab_(o.name, o.url); });
 }
 
 function readSalaries_(tab) {
