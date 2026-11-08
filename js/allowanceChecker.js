@@ -1906,6 +1906,15 @@ const AllowanceChecker = (() => {
                     w.style.overflow = 'visible';
                     w.style.maxHeight = 'none';
                 });
+                // html2canvas 1.4.1 drops the text inside inline-flex chips
+                // (only the empty pill is drawn) — use inline-block in the clone.
+                clone.querySelectorAll('.util-coord-chip').forEach(ch => {
+                    ch.style.display    = 'inline-block';
+                    ch.style.lineHeight = '20px';
+                });
+                clone.querySelectorAll('.util-coord-days').forEach(d => {
+                    d.style.marginLeft = '6px';
+                });
                 const cap = doc.createElement('div');
                 cap.className   = 'capture-caption';
                 cap.textContent = captureCaption(title);
