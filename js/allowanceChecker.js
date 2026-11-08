@@ -1830,7 +1830,9 @@ const AllowanceChecker = (() => {
         const dir = await loadFolderHandle();
         setFolderInfo(dir
             ? `Linked folder: <strong>${esc(dir.name)}</strong> — click to read the latest file and run.`
-            : 'First click: pick the <strong>Tracking</strong> folder (Dropbox › VF Project › Tracking). The app remembers it.');
+            : 'First click: open the <strong>Tracking</strong> folder (Dropbox › VF Project › Tracking) and press ' +
+              '<strong>Select Folder</strong>. The picker only lists folders, not files — that is normal; ' +
+              'the app finds SiteID_JC_New.xlsx inside it. The app remembers the folder.');
     }
 
     async function fetchFromFolder(forcePick) {
