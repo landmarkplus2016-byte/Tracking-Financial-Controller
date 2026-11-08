@@ -15,6 +15,7 @@
 
     <link rel="stylesheet" href="css/styles.css">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
 <body>
 
@@ -432,8 +433,17 @@
                             <span class="card-icon">📊</span>
                             <div>
                                 <h2>Site ID-JC File</h2>
-                                <p>Required — drop the master file or browse (.xlsx)</p>
+                                <p>Required — fetch it from the Tracking folder, or drop / browse (.xlsx)</p>
                             </div>
+                        </div>
+                        <div class="folder-fetch" id="allowanceFolderFetch" hidden>
+                            <div class="folder-fetch-row">
+                                <button class="btn btn-primary btn-large" id="allowanceFolderFetchBtn" type="button">
+                                    <span>📂</span> Fetch SiteID_JC_New &amp; Run
+                                </button>
+                                <button class="folder-fetch-link" id="allowanceFolderChangeBtn" type="button">Change folder</button>
+                            </div>
+                            <p class="folder-fetch-info" id="allowanceFolderInfo"></p>
                         </div>
                         <div class="drop-zone" id="allowanceMasterDropZone">
                             <div class="drop-zone-inner">
@@ -461,6 +471,11 @@
 
             <!-- ── Issues panels ─────────────────────────────────── -->
             <div id="allowanceIssuesPanel" hidden>
+                <div class="capture-toolbar" data-html2canvas-ignore="true">
+                    <button class="btn btn-outline capture-btn" id="allowanceCopyIssuesBtn" type="button">
+                        📋 Copy errors as image
+                    </button>
+                </div>
                 <div class="jc-conflicts-panel" id="allowanceRepeatedSection" hidden>
                     <h3>🔄 Repeated Names</h3>
                     <ul id="allowanceRepeatedList"></ul>

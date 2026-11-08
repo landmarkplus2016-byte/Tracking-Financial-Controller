@@ -328,7 +328,7 @@ must then be pasted into `APPLIST_ENDPOINT` in `appData.js`.
 - `sw.js` caches all static assets for offline use
 - **Always bump the cache version string in `sw.js` before
   pushing any update**
-- Current cache version: `task-tracker-v2.198`
+- Current cache version: `task-tracker-v2.199`
 - Version format: always two digits after the dot (e.g. `v2.10`,
   `v2.11`) — never single digit minor (not `v2.9`)
 
@@ -446,6 +446,27 @@ rendered as a separate item in the Missing Job Codes box. Format:
 - The Old/New cutoff uses `new Date(2026, 0, 1)` — local-time
   constructor — not `new Date('2026-01-01')` which is UTC and would
   misclassify Jan 1 as "Old" in UTC+ timezones (e.g. Egypt UTC+2/+3).
+
+### Allowance Checker: fetch master from linked folder + copy-as-image
+- **Fetch SiteID_JC_New & Run** (`#allowanceFolderFetchBtn`): uses the
+  File System Access API (Chrome/Edge desktop only — the block stays
+  hidden where `showDirectoryPicker` is missing). The first click asks the
+  user to pick the Tracking folder (`Dropbox\VF Project\Tracking`); the
+  directory handle is stored in IndexedDB (`tfc-folder-access` DB). Later
+  clicks re-request read permission if needed, find
+  `SiteID_JC_New.(xlsx|xlsm|xls)` (case-insensitive), and run
+  `runAnalysis()`. One click re-reads both the master and the Google
+  Sheets, which is how you re-check after coordinators fix their sheets.
+  "Change folder" forces the picker again. A browser can't open a folder
+  from a typed path, so the one-time pick can't be skipped.
+- **Copy as image** buttons on `#allowanceIssuesPanel` and
+  `#allowanceUtilCapture` (Team Utilization) render the element with
+  html2canvas (cdnjs 1.4.1, whitelisted in `sw.js`). A caption with
+  title, period, and timestamp is added to the image, and table-wrap
+  overflow is unclipped. The PNG is written with `ClipboardItem` (a
+  Promise is passed so the click's user activation is kept). If the
+  clipboard can't take images, it downloads the PNG instead. The buttons
+  have `data-html2canvas-ignore` so they don't show in the image.
 
 ### Allowance Checker: download button color convention
 Three buttons sit in the `download-bar` of the results section:

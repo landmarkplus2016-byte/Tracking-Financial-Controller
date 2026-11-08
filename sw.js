@@ -3,7 +3,7 @@
  * Caches static assets for offline use.
  */
 
-const CACHE_NAME = 'task-tracker-v2.198';
+const CACHE_NAME = 'task-tracker-v2.199';
 
 const STATIC_ASSETS = [
     './',
@@ -21,6 +21,7 @@ const STATIC_ASSETS = [
     './manifest.json',
     './icons/icon.svg',
     'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
 ];
 
 self.addEventListener('install', (event) => {

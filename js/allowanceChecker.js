@@ -1505,7 +1505,13 @@ const AllowanceChecker = (() => {
         }).join('');
 
         const personTable = `
-            <h3 class="allowance-section-title">Team Utilization</h3>
+            <div id="allowanceUtilCapture">
+            <div class="allowance-title-row">
+                <h3 class="allowance-section-title">Team Utilization</h3>
+                <button class="btn btn-outline capture-btn" id="allowanceCopyUtilBtn" type="button" data-html2canvas-ignore="true">
+                    📋 Copy table as image
+                </button>
+            </div>
             <div class="allowance-table-wrap">
                 <table class="allowance-table">
                     <thead>
@@ -1520,6 +1526,7 @@ const AllowanceChecker = (() => {
                         ${utilizationRows || '<tr><td colspan="4" class="allowance-empty">No data</td></tr>'}
                     </tbody>
                 </table>
+            </div>
             </div>
         `;
 
@@ -1554,6 +1561,8 @@ const AllowanceChecker = (() => {
         `;
 
         $('allowanceResultsBody').innerHTML = statCards + personTable + sourceTable;
+        $('allowanceCopyUtilBtn').addEventListener('click', e =>
+            copyElementAsImage($('allowanceUtilCapture'), 'Team Utilization', e.currentTarget));
 
         $('allowanceResultsSection').hidden = false;
         $('allowanceResultsSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1746,6 +1755,198 @@ const AllowanceChecker = (() => {
         }
     }
 
+    /* ── Fetch master file from the linked Tracking folder ───────
+     * Browsers cannot open a folder from a typed path, so the first
+     * click asks the user to pick the folder once (e.g.
+     * C:\Users\Emad\Dropbox\VF Project\Tracking). The directory handle
+     * is stored in IndexedDB; later clicks just re-read the newest
+     * SiteID_JC_New file from it and re-run the analysis.
+     * Requires the File System Access API (Chrome / Edge desktop).
+     */
+    const FOLDER_DB       = 'tfc-folder-access';
+    const FOLDER_STORE    = 'handles';
+    const FOLDER_KEY      = 'allowanceTrackingFolder';
+    const MASTER_BASENAME = 'siteid_jc_new';
+    const MASTER_EXTS     = ['xlsx', 'xlsm', 'xls'];
+
+    function folderDb() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open(FOLDER_DB, 1);
+            req.onupgradeneeded = () => req.result.createObjectStore(FOLDER_STORE);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror   = () => reject(req.error);
+        });
+    }
+
+    async function loadFolderHandle() {
+        try {
+            const db = await folderDb();
+            return await new Promise((resolve, reject) => {
+                const req = db.transaction(FOLDER_STORE).objectStore(FOLDER_STORE).get(FOLDER_KEY);
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror   = () => reject(req.error);
+            });
+        } catch (_) { return null; }
+    }
+
+    async function saveFolderHandle(handle) {
+        try {
+            const db = await folderDb();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(FOLDER_STORE, 'readwrite');
+                tx.objectStore(FOLDER_STORE).put(handle, FOLDER_KEY);
+                tx.oncomplete = resolve;
+                tx.onerror    = () => reject(tx.error);
+            });
+        } catch (_) { /* not fatal — user will just be asked again next time */ }
+    }
+
+    async function findMasterFile(dir) {
+        let best = null;
+        for await (const entry of dir.values()) {
+            if (entry.kind !== 'file') continue;
+            const m = entry.name.toLowerCase().match(/^(.*)\.([^.]+)$/);
+            if (!m || m[1] !== MASTER_BASENAME || !MASTER_EXTS.includes(m[2])) continue;
+            const rank = MASTER_EXTS.indexOf(m[2]);
+            if (!best || rank < best.rank) best = { entry, rank };
+        }
+        return best ? best.entry : null;
+    }
+
+    function fmtStamp(d) {
+        const mon = MONTHS[d.getMonth()].slice(0, 3);
+        const hh  = String(d.getHours()).padStart(2, '0');
+        const mm  = String(d.getMinutes()).padStart(2, '0');
+        return `${String(d.getDate()).padStart(2, '0')}-${mon}-${d.getFullYear()} ${hh}:${mm}`;
+    }
+
+    function setFolderInfo(html, isError) {
+        const el = $('allowanceFolderInfo');
+        el.innerHTML = html;
+        el.classList.toggle('folder-fetch-info--error', !!isError);
+    }
+
+    async function refreshFolderInfo() {
+        const dir = await loadFolderHandle();
+        setFolderInfo(dir
+            ? `Linked folder: <strong>${esc(dir.name)}</strong> — click to read the latest file and run.`
+            : 'First click: pick the <strong>Tracking</strong> folder (Dropbox › VF Project › Tracking). The app remembers it.');
+    }
+
+    async function fetchFromFolder(forcePick) {
+        const btn = $('allowanceFolderFetchBtn');
+        btn.disabled = true;
+        try {
+            let dir = forcePick ? null : await loadFolderHandle();
+
+            if (dir) {
+                let perm = await dir.queryPermission({ mode: 'read' });
+                if (perm !== 'granted') perm = await dir.requestPermission({ mode: 'read' });
+                if (perm !== 'granted') {
+                    setFolderInfo('Read access to the folder was not allowed. Click again and choose “Allow”.', true);
+                    return;
+                }
+            } else {
+                dir = await window.showDirectoryPicker({ id: 'tfcTracking', mode: 'read' });
+                await saveFolderHandle(dir);
+            }
+
+            const fileHandle = await findMasterFile(dir);
+            if (!fileHandle) {
+                setFolderInfo(`<strong>SiteID_JC_New.xlsx</strong> was not found in folder “${esc(dir.name)}”. ` +
+                              'Use “Change folder” to pick the right one.', true);
+                return;
+            }
+
+            const file = await fileHandle.getFile();
+            setFolderInfo(`Read <strong>${esc(file.name)}</strong> from “${esc(dir.name)}” — ` +
+                          `file last saved ${fmtStamp(new Date(file.lastModified))}, fetched ${fmtStamp(new Date())}.`);
+
+            state.masterFile = file;
+            renderMasterFile();
+            await runAnalysis();
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;          // user closed the picker
+            const hint = err && err.name === 'NotReadableError'
+                ? ' The file may be locked or still syncing in Dropbox — try again in a moment.'
+                : '';
+            setFolderInfo(`Could not read the folder: ${esc(err && err.message || String(err))}.${hint}`, true);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    /* ── Copy a section to the clipboard as a PNG ────────────── */
+    function flashButton(btn, text) {
+        if (!btn) return;
+        if (!btn.dataset.label) btn.dataset.label = btn.innerHTML;
+        btn.innerHTML = text;
+        clearTimeout(btn._flashTimer);
+        btn._flashTimer = setTimeout(() => { btn.innerHTML = btn.dataset.label; }, 2200);
+    }
+
+    function captureCaption(title) {
+        const r = state.results;
+        const period = r ? `${r.monthName} — ${r.halfLabel}` : '';
+        return [title, period, `checked ${fmtStamp(new Date())}`].filter(Boolean).join('  ·  ');
+    }
+
+    async function renderToBlob(el, title) {
+        const canvas = await html2canvas(el, {
+            backgroundColor: '#ffffff',
+            scale: Math.min(window.devicePixelRatio || 1, 2),
+            logging: false,
+            onclone: (doc, clone) => {
+                clone.style.padding    = '16px';
+                clone.style.background = '#ffffff';
+                clone.style.width      = Math.max(el.scrollWidth, el.offsetWidth) + 32 + 'px';
+                clone.querySelectorAll('.allowance-table-wrap').forEach(w => {
+                    w.style.overflow = 'visible';
+                    w.style.maxHeight = 'none';
+                });
+                const cap = doc.createElement('div');
+                cap.className   = 'capture-caption';
+                cap.textContent = captureCaption(title);
+                clone.insertBefore(cap, clone.firstChild);
+            },
+        });
+        return new Promise((resolve, reject) =>
+            canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Could not create image'))), 'image/png'));
+    }
+
+    function downloadBlob(blob, title) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${title.replace(/[^\w-]+/g, '_')}_${Date.now()}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+
+    async function copyElementAsImage(el, title, btn) {
+        if (!el) return;
+        if (typeof html2canvas !== 'function') {
+            flashButton(btn, '⚠ Image library not loaded (offline?)');
+            return;
+        }
+        flashButton(btn, '⏳ Capturing…');
+        try {
+            if (navigator.clipboard && window.ClipboardItem) {
+                // Pass a Promise so the clipboard write keeps the click's user activation
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': renderToBlob(el, title) })]);
+                flashButton(btn, '✓ Copied — paste it in WhatsApp / email');
+                return;
+            }
+            throw new Error('Clipboard images not supported');
+        } catch (_) {
+            try {
+                downloadBlob(await renderToBlob(el, title), title);
+                flashButton(btn, '⬇ Saved as PNG (clipboard unavailable)');
+            } catch (err2) {
+                flashButton(btn, '⚠ ' + (err2.message || 'Capture failed'));
+            }
+        }
+    }
+
     /* ── Reset ───────────────────────────────────────────────── */
     function reset() {
         state.masterFile      = null;
@@ -1780,6 +1981,16 @@ const AllowanceChecker = (() => {
         $('allowanceDownloadBtn').addEventListener('click', generateExcel);
         $('allowanceNewOldBtn').addEventListener('click', generateNewOldFiles);
         $('allowanceSiteCostBtn').addEventListener('click', generateSiteCostFile);
+
+        $('allowanceCopyIssuesBtn').addEventListener('click', e =>
+            copyElementAsImage($('allowanceIssuesPanel'), 'Allowance Errors & Warnings', e.currentTarget));
+
+        if ('showDirectoryPicker' in window) {
+            $('allowanceFolderFetch').hidden = false;
+            $('allowanceFolderFetchBtn').addEventListener('click', () => fetchFromFolder(false));
+            $('allowanceFolderChangeBtn').addEventListener('click', () => fetchFromFolder(true));
+            refreshFolderInfo();
+        }
     }
 
     return { init, reset };
