@@ -605,7 +605,8 @@ const SiteIdJc = (() => {
         FileHandler.setupDropZone(
             $('siteIdDropZone'),
             $('siteIdInput'),
-            (files) => {
+            (files, opts) => {
+                if (opts && opts.replace) _files.length = 0;   // Load My Files
                 files.forEach(f => {
                     if (!_files.find(e => e.name === f.name && e.size === f.size)) {
                         _files.push(f);

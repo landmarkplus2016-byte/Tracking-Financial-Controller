@@ -778,6 +778,47 @@ main {
 .folder-fetch-info { margin-top: 8px; font-size: .82rem; color: var(--gray-700); }
 .folder-fetch-info--error { color: var(--danger); }
 
+/* ── My Files — remembered sources (fileSources.js) ─────────── */
+.sidebar-load-btn {
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 4px;
+    background: linear-gradient(180deg, #e8b84b, #c8972a);
+    color: #1f2937;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: .9rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+    transition: filter .18s, box-shadow .18s;
+}
+.sidebar-load-btn:hover:not(:disabled) { filter: brightness(1.07); box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.sidebar-load-btn:disabled { opacity: .6; cursor: progress; }
+.sidebar-load-note {
+    display: block;
+    min-height: 1.2em;
+    margin-bottom: 10px;
+    font-size: .75rem;
+    color: rgba(255, 255, 255, .55);
+    text-align: center;
+}
+.src-table td { vertical-align: top; }
+.src-sub  { font-size: .78rem; color: var(--gray-500); }
+.src-note { font-size: .78rem; color: var(--gray-600); margin-top: 2px; word-break: break-word; }
+.src-actions { white-space: nowrap; text-align: right; }
+.src-actions .btn { padding: 5px 12px; font-size: .8rem; }
+.src-badge {
+    display: inline-block; padding: 2px 10px; border-radius: 999px;
+    font-size: .75rem; font-weight: 600; white-space: nowrap;
+}
+.src-badge--off   { background: var(--gray-100);      color: var(--gray-500); }
+.src-badge--saved { background: var(--primary-light); color: var(--primary); }
+.src-badge--ok    { background: var(--success-light); color: var(--success); }
+.src-badge--warn  { background: var(--warning-light); color: var(--warning); }
+.src-badge--bad   { background: var(--danger-light);  color: var(--danger); }
+.src-help { margin-top: 12px; font-size: .82rem; color: var(--gray-600); }
+
 /* ── Allowance Checker — copy-as-image ───────────────────────── */
 .capture-toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .capture-btn { padding: 6px 14px; font-size: .82rem; }

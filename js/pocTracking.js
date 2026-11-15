@@ -365,7 +365,8 @@ const PocTracking = (() => {
         const masterDropZone      = $('pocMasterDropZone');
         const masterInput         = $('pocMasterInput');
 
-        FileHandler.setupDropZone(coordinatorDropZone, coordinatorInput, (files) => {
+        FileHandler.setupDropZone(coordinatorDropZone, coordinatorInput, (files, opts) => {
+            if (opts && opts.replace) state.coordinatorFiles.length = 0;   // Load My Files
             files.forEach(f => {
                 if (!state.coordinatorFiles.find(e => e.name === f.name && e.size === f.size)) {
                     state.coordinatorFiles.push(f);

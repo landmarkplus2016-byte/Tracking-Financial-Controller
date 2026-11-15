@@ -3,7 +3,7 @@
  * Caches static assets for offline use.
  */
 
-const CACHE_NAME = 'task-tracker-v2.201';
+const CACHE_NAME = 'task-tracker-v2.202';
 
 const STATIC_ASSETS = [
     './',
@@ -17,6 +17,7 @@ const STATIC_ASSETS = [
     './js/pocTracking.js',
     './js/allowanceChecker.js',
     './js/adminSettings.js',
+    './js/fileSources.js',
     './js/app.js',
     './manifest.json',
     './icons/icon.svg',

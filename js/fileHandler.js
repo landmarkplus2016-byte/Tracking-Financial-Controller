@@ -256,10 +256,12 @@ const FileHandler = (() => {
             }
         });
 
+        // "Load My Files" (fileSources.js) dispatches a CustomEvent('change')
+        // with detail.replace = true: the tab should drop its old files first.
         inputEl.addEventListener('change', (e) => {
             const files = Array.from(e.target.files);
             if (files.length > 0) {
-                onFilesAdded(files);
+                onFilesAdded(files, { replace: !!(e.detail && e.detail.replace) });
             }
             e.target.value = '';
         });

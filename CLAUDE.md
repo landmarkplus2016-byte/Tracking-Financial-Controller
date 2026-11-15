@@ -21,7 +21,7 @@ on those declared before it:
 ```
 fileHandler.js → appData.js → comparison.js → excelExport.js
 → siteIdJc.js → pocTracking.js → allowanceChecker.js
-→ adminSettings.js → app.js
+→ adminSettings.js → fileSources.js → app.js
 ```
 
 ### Tab structure
@@ -35,6 +35,7 @@ separate state, separate logic:
 | POC Tracking Update | `#panelPocTracking` | `pocTracking.js` |
 | Site ID-JC File | `#panelSiteId` | `siteIdJc.js` |
 | Allowance Checker | `#panelAllowanceChecker` | `allowanceChecker.js` |
+| My Files | `#panelSources` | `fileSources.js` |
 | Settings (admin) | `#panelSettings` | `adminSettings.js` |
 
 Tab switching is handled by `initTabs()` in `app.js` using
@@ -328,7 +329,7 @@ must then be pasted into `APPLIST_ENDPOINT` in `appData.js`.
 - `sw.js` caches all static assets for offline use
 - **Always bump the cache version string in `sw.js` before
   pushing any update**
-- Current cache version: `task-tracker-v2.201`
+- Current cache version: `task-tracker-v2.202`
 - Version format: always two digits after the dot (e.g. `v2.10`,
   `v2.11`) — never single digit minor (not `v2.9`)
 
@@ -467,6 +468,48 @@ rendered as a separate item in the Missing Job Codes box. Format:
   Promise is passed so the click's user activation is kept). If the
   clipboard can't take images, it downloads the PNG instead. The buttons
   have `data-html2canvas-ignore` so they don't show in the image.
+
+### My Files — remembered sources (`fileSources.js`)
+Same pattern as the LMP Invoicing System's `file-sources.js`. A **My Files**
+tab (`#panelSources`, IDs `src*`) plus a gold **⚡ Load My Files** button in
+the sidebar footer (`#loadSourcesBtn`, last-load time in `#loadSourcesNote`).
+Chrome / Edge desktop only (`showOpenFilePicker` / `showDirectoryPicker`);
+elsewhere the tab shows a notice and Browse / drag & drop work as before.
+
+Each source is a file or folder handle saved in IndexedDB (`tfc-sources` /
+`sources`, key `h:<id>`, this browser on this computer only):
+
+| id | Kind | Fills | Sheet check |
+|---|---|---|---|
+| `rftxMaster` | file | `masterInput` | `Invoicing Track` |
+| `rftxCoord` | folder | `coordinatorInput` | — |
+| `pocMaster` | file | `pocMasterInput` | `POC3 Tracking` |
+| `pocCoord` | folder | `pocCoordinatorInput` | — |
+| `siteIdFiles` | folder | `siteIdInput` | — (the tab itself needs one sheet containing "Tracking") |
+| `siteIdJc` | file | `allowanceMasterInput` (starts the Allowance run) | a sheet containing "Tracking" |
+
+- **Folders** load every Excel file (`xlsx/xlsm/xls/xlsb/csv`) directly in
+  the folder (no sub-folders); `~$` lock files and dot files are skipped.
+- **Loading** (`loadAll`, needs the click's user activation):
+  `queryPermission` → `requestPermission({mode:'read'})` per handle, read every
+  source, then **one** `change` event per input in `INPUT_ORDER` (Allowance
+  last, since it fetches the Google Sheets). Files go in through
+  `DataTransfer`, like a drop, so no tab logic changed.
+- **Replace, not append:** the event is `CustomEvent('change', {detail:{replace:true}})`.
+  `FileHandler.setupDropZone` passes it on as `onFilesAdded(files, { replace })`,
+  and the three multi-file tabs (RF-TX / POC coordinators, Site ID-JC) empty
+  their list first. Without it a changed file (new size) would be added next
+  to the old copy, because the lists de-duplicate on name + size.
+- **Wrong-file guard:** file sources read only the sheet names
+  (`bookSheets: true`) when picked (a wrong file is not saved) and again on
+  every load (a wrong file is never handed to the tabs; the row shows
+  "Wrong file … it has: …" and the tab keeps its previous file).
+- The Allowance tab's own **Fetch SiteID_JC_New & Run** folder button is
+  unchanged and independent (`tfc-folder-access` DB).
+- **Testing:** `window.TFCSources.setHandle(id, handle)` with OPFS handles,
+  then `TFCSources.loadAll()`. Headless Edge works with `--enable-logging=stderr`
+  and console output. Stub `window.alert` first: the Site ID-JC tab calls
+  `alert()` when a file has no "Tracking" sheet, and that freezes a headless page.
 
 ### Allowance Checker: download button color convention
 Three buttons sit in the `download-bar` of the results section:

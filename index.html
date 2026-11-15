@@ -59,6 +59,13 @@
                     aria-controls="panelAllowanceChecker">
                 <span class="nav-icon">💰</span> Allowance Checker
             </button>
+            <button class="tab-btn"
+                    id="tabBtnSources"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="panelSources">
+                <span class="nav-icon">📂</span> My Files
+            </button>
             <button class="tab-btn tab-btn--settings"
                     id="tabBtnSettings"
                     role="tab"
@@ -69,6 +76,11 @@
         </nav>
 
         <div class="sidebar-footer">
+            <button class="sidebar-load-btn" id="loadSourcesBtn" type="button"
+                    title="Read your saved files and load them into every tab">
+                ⚡ Load My Files
+            </button>
+            <span class="sidebar-load-note" id="loadSourcesNote"></span>
             <button class="sidebar-reset-btn" id="globalResetBtn">
                 ↺ New Analysis
             </button>
@@ -517,6 +529,60 @@
         </div><!-- /panelAllowanceChecker -->
 
         <!-- ══════════════════════════════════════════════════════ -->
+        <!-- Tab Panel: My Files (remembered sources)              -->
+        <!-- ══════════════════════════════════════════════════════ -->
+        <div class="tab-panel" id="panelSources" role="tabpanel" hidden>
+
+            <section class="results-section">
+                <h2>📂 My Files</h2>
+
+                <div class="warnings-panel" id="srcUnsupported" hidden>
+                    <h3>⚠ Needs Chrome or Edge on a computer</h3>
+                    <ul><li>This browser cannot remember file locations. Use the Browse / drag &amp; drop
+                        boxes in each tab as usual.</li></ul>
+                </div>
+
+                <div id="srcMain">
+                    <p class="settings-intro">
+                        Pick each file or folder <strong>once</strong>. After that, one click on
+                        <strong>⚡ Load My Files</strong> (bottom of the sidebar) reads the latest
+                        version from your computer and loads it into every tab — no browsing.
+                        The locations are remembered in this browser on this computer only; nothing is uploaded.
+                        Chrome asks once per session to allow reading them.
+                    </p>
+
+                    <div class="allowance-table-wrap">
+                        <table class="allowance-table src-table">
+                            <thead>
+                                <tr>
+                                    <th>Source</th>
+                                    <th>Location</th>
+                                    <th>Status</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="srcRows"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="settings-savebar">
+                        <button class="btn btn-primary btn-large" id="srcLoadBtn" type="button">
+                            <span>⚡</span> Load My Files
+                        </button>
+                        <span class="settings-status" id="srcStatus"></span>
+                    </div>
+
+                    <p class="src-help">
+                        Folders: every Excel file directly inside the folder is loaded, so keep only the
+                        current files there. Loading replaces the files already in a tab.
+                        The Site ID-JC file starts the Allowance analysis for the month selected in that tab.
+                    </p>
+                </div>
+            </section>
+
+        </div><!-- /panelSources -->
+
+        <!-- ══════════════════════════════════════════════════════ -->
         <!-- Tab Panel: Settings (admin only)                      -->
         <!-- ══════════════════════════════════════════════════════ -->
         <div class="tab-panel" id="panelSettings" role="tabpanel" hidden>
@@ -647,6 +713,7 @@
     <script src="js/pocTracking.js"></script>
     <script src="js/allowanceChecker.js"></script>
     <script src="js/adminSettings.js"></script>
+    <script src="js/fileSources.js"></script>
     <script src="js/app.js"></script>
     <script>
         if ('serviceWorker' in navigator) {
