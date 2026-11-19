@@ -839,6 +839,32 @@ const AllowanceChecker = (() => {
     }
 
     /**
+     * Year for the Site Cost dates. The tracking sheet has no year, so
+     * use the current year, or last year when the chosen month is still
+     * ahead of today (e.g. December run in January).
+     */
+    function siteCostYear(monthVal) {
+        const now = new Date();
+        const y = now.getFullYear();
+        return monthVal && monthVal > now.getMonth() + 1 ? y - 1 : y;
+    }
+
+    /**
+     * Excel date serial for day + month ("Jan" / "January" / "1") + year,
+     * or the old text when the day or month can't be read.
+     */
+    function siteCostDate(day, month, year) {
+        const d = parseInt(day, 10);
+        const m = (month || '').toString().trim().toLowerCase();
+        let mi = MONTHS.findIndex(n => n.toLowerCase() === m || n.slice(0, 3).toLowerCase() === m);
+        if (mi < 0 && /^\d{1,2}$/.test(m)) mi = parseInt(m, 10) - 1;
+        if (!(d >= 1 && d <= 31) || mi < 0 || mi > 11) {
+            return day && month ? `${day}-${month}` : (day || month || '');
+        }
+        return (Date.UTC(year, mi, d) - Date.UTC(1899, 11, 30)) / 86400000;
+    }
+
+    /**
      * Build a "Cost per Site" worksheet.
      * Logic:
      *   1. For every filtered row, compute the row's total cost
@@ -848,7 +874,8 @@ const AllowanceChecker = (() => {
      *   4. Emit one output row per site (multi-site rows are expanded).
      *      Team-member fields are repeated on every expanded row.
      */
-    function buildSiteCostSheet(filteredRows) {
+    function buildSiteCostSheet(filteredRows, monthVal) {
+        const year = siteCostYear(monthVal);
         const teamSalaryMap   = buildSalaryMap(AppData.getSalaries());
         const driverSalaryMap = buildSalaryMap(AppData.getDriverSalaries());
 
@@ -903,7 +930,7 @@ const AllowanceChecker = (() => {
             const day  = (row.day || '').trim();
             const { totalCost, totalSites } = dayTotals.get(day) || { totalCost: 0, totalSites: 1 };
             const costPerSite = totalSites > 0 ? totalCost / totalSites : 0;
-            const dateStr = day && row.month ? `${day}-${row.month}` : (day || row.month || '');
+            const dateStr = siteCostDate(day, row.month, year);
 
             for (let i = 0; i < sites.length; i++) {
                 outputRows.push([
@@ -933,6 +960,11 @@ const AllowanceChecker = (() => {
         ];
         const ws = XLSX.utils.aoa_to_sheet([headers, ...outputRows]);
         styleHeaderRow(ws, 0, headers.length);
+        // Real Excel dates in column A, shown as 05-Jan-2026
+        for (let r = 1; r <= outputRows.length; r++) {
+            const cell = ws[XLSX.utils.encode_cell({ r, c: 0 })];
+            if (cell && cell.t === 'n') cell.z = 'dd-mmm-yyyy';
+        }
         ws['!cols'] = [
             { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 12 }, { wch: 22 },
             { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 },
@@ -955,7 +987,7 @@ const AllowanceChecker = (() => {
 
         const wb      = XLSX.utils.book_new();
         const tabName = `${monthAbbr} - ${halfStr} - Cost`.slice(0, 31);
-        XLSX.utils.book_append_sheet(wb, buildSiteCostSheet(state.filteredRows), tabName);
+        XLSX.utils.book_append_sheet(wb, buildSiteCostSheet(state.filteredRows, state.results.monthVal), tabName);
 
         XLSX.writeFile(wb, `SiteCost_${monthAbbr}_${halfStr}.xlsx`, { compression: true });
     }
