@@ -106,11 +106,17 @@ const FileSources = (() => {
     /* ── State + permissions ──────────────────────────────────── */
     const state = {};            // id → { handle, status, note }
 
+    // In the installed app window Chrome can leave requestPermission()
+    // pending with no visible prompt, which froze Load My Files for good.
+    // Give up after a while; picking the file again (Change) grants access.
+    const PERMISSION_TIMEOUT_MS = 15000;
     async function ensurePermission(handle) {
         const opts = { mode: 'read' };
         try {
             if ((await handle.queryPermission(opts)) === 'granted') return 'granted';
-            return (await handle.requestPermission(opts)) === 'granted' ? 'granted' : 'denied';
+            const ask = handle.requestPermission(opts).then(r => r === 'granted' ? 'granted' : 'denied');
+            const timeout = new Promise(r => setTimeout(() => r('timeout'), PERMISSION_TIMEOUT_MS));
+            return await Promise.race([ask, timeout]);
         } catch (e) {
             return e && e.name === 'SecurityError' ? 'needs-click' : 'error';
         }
@@ -160,21 +166,31 @@ const FileSources = (() => {
         try {
             // 1. permissions (Chrome asks once per source per session)
             const blocked = [];
+            let timedOut = false;
             for (const s of set) {
-                // requestPermission can wait silently: if the prompt bubble is
-                // clicked away, Chrome keeps it pending behind the key icon in
-                // the address / title bar. Say so instead of looking frozen.
-                setStatus(`Waiting for Chrome's OK to read "${state[s.id].handle.name}" — ` +
-                          `if no prompt is showing, click the key icon at the top of the window and choose Allow.`);
+                if (timedOut) {          // don't wait 15 s per source once Chrome has stopped answering
+                    const p = await state[s.id].handle.queryPermission({ mode: 'read' }).catch(() => 'prompt');
+                    if (p === 'granted') { state[s.id].status = 'saved'; state[s.id].note = ''; continue; }
+                    state[s.id].status = 'blocked';
+                    state[s.id].note = 'Chrome did not ask for access — click Change and pick it again';
+                    blocked.push(s.label);
+                    continue;
+                }
+                setStatus(`Waiting for Chrome's OK to read "${state[s.id].handle.name}" — choose Allow in the prompt…`);
                 const p = await ensurePermission(state[s.id].handle);
+                if (p === 'timeout') timedOut = true;
                 state[s.id].status = p === 'granted' ? 'saved' : 'blocked';
                 state[s.id].note   = p === 'granted' ? '' :
-                    (p === 'needs-click' ? 'click Load My Files again to allow' : 'access not allowed');
+                    p === 'needs-click' ? 'click Load My Files again to allow' :
+                    p === 'timeout'     ? 'Chrome did not ask for access — click Change and pick it again' :
+                                          'access not allowed';
                 if (p !== 'granted') blocked.push(s.label);
             }
             render();
             if (blocked.length === set.length) {
-                setStatus(`Chrome needs your OK to read: ${blocked.join(', ')}. Click Load My Files again and choose Allow.`);
+                setStatus(timedOut
+                    ? 'Chrome did not show its permission prompt. Click Change on each row and pick the same file / folder again — that gives access for this session — then click Load My Files.'
+                    : `Chrome needs your OK to read: ${blocked.join(', ')}. Click Load My Files again and choose Allow.`);
                 return;
             }
 
