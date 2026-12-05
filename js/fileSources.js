@@ -161,6 +161,11 @@ const FileSources = (() => {
             // 1. permissions (Chrome asks once per source per session)
             const blocked = [];
             for (const s of set) {
+                // requestPermission can wait silently: if the prompt bubble is
+                // clicked away, Chrome keeps it pending behind the key icon in
+                // the address / title bar. Say so instead of looking frozen.
+                setStatus(`Waiting for Chrome's OK to read "${state[s.id].handle.name}" — ` +
+                          `if no prompt is showing, click the key icon at the top of the window and choose Allow.`);
                 const p = await ensurePermission(state[s.id].handle);
                 state[s.id].status = p === 'granted' ? 'saved' : 'blocked';
                 state[s.id].note   = p === 'granted' ? '' :
