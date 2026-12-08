@@ -77,9 +77,11 @@ Same structure as RF-TX Tracking Update but uses different identifiers.
 Validates and processes Site ID to Job Code mapping files.
 
 - User uploads one or more tracking files
-- Sheet detection: any sheet whose name **contains "Tracking"**
-  (case-insensitive). If multiple matching sheets exist in one file,
-  an error is shown listing the ambiguous names — the file is skipped.
+- Sheet detection: reads **only** the sheet named `"Invoicing Track"`
+  (PC master) or `"POC3 Tracking"` (BH / POC master) — exact name,
+  case-insensitive. Every other sheet (e.g. `"Total Tracking"`) is
+  ignored. If a file has both, `"Invoicing Track"` wins. A file with
+  neither is skipped with a message.
 - Column detection uses fuzzy matching for both PC and POC variants:
   - Site ID: `"Physical Site ID"` (PC) | `"Site ID"` (POC)
   - Job Code: `"Job Code"` (both)
@@ -329,7 +331,7 @@ must then be pasted into `APPLIST_ENDPOINT` in `appData.js`.
 - `sw.js` caches all static assets for offline use
 - **Always bump the cache version string in `sw.js` before
   pushing any update**
-- Current cache version: `task-tracker-v2.205`
+- Current cache version: `task-tracker-v2.206`
 - Version format: always two digits after the dot (e.g. `v2.10`,
   `v2.11`) — never single digit minor (not `v2.9`)
 
@@ -354,11 +356,11 @@ the "Drag & drop" text is hidden, since only Browse works there. All
 mobile rules sit at the end of `css/styles.css`.
 
 ### Site ID-JC: sheet detection
-Previously hard-coded to `"Invoicing Track"` and `"POC3 Tracking"`.
-Changed to match **any sheet name containing "Tracking"** so that
-variant names like `"Tracking"` or `"Gendy Tracking"` are accepted.
-Ambiguity (multiple Tracking sheets in one file) is an error, not
-a silent pick.
+Back to exact names `"Invoicing Track"` and `"POC3 Tracking"` only
+(Dec 2026, Khaled's decision). The "contains Tracking" rule read
+`"Total Tracking"` instead of `"Invoicing Track"` in the PC master,
+and its site IDs can differ from Invoicing Track (e.g. task
+AB-260705040004-368 / ABD210 came out as 4044; correct is 4404). `TARGET_SHEETS` in `siteIdJc.js` holds the list.
 
 ### RF-TX: Old Tasks filter
 The master file may contain an optional `"Old Tasks"` sheet alongside

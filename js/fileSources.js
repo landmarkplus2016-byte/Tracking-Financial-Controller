@@ -51,7 +51,7 @@ const FileSources = (() => {
           inputs: ['pocCoordinatorInput'] },
         { id: 'siteIdFiles', kind: 'dir', label: 'Site ID-JC source folder',
           hint: 'the folder holding the files you drop into the Site ID-JC tab',
-          usedBy: 'Site ID-JC File — every Excel file in the folder (each needs a sheet with "Tracking" in its name)',
+          usedBy: 'Site ID-JC File — every Excel file in the folder (each needs an "Invoicing Track" or "POC3 Tracking" sheet)',
           inputs: ['siteIdInput'] },
         { id: 'siteIdJc', kind: 'file', label: 'Site ID-JC File',
           hint: 'Dropbox › VF Project › Tracking › SiteID_JC_New.xlsx', sheets: [contains('Tracking')],

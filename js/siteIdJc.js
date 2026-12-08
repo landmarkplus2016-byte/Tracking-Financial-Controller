@@ -14,8 +14,8 @@
  *   E  Conflict     – "Conflict" when the same combo is both Old and New
  *
  * Sheet detection:
- *   Any sheet whose name contains "Tracking" (case-insensitive).
- *   If more than one such sheet exists in a file, an error is shown.
+ *   Only the sheet named "Invoicing Track" (PC master) or
+ *   "POC3 Tracking" (BH / POC master) is read; all other sheets are ignored.
  *
  * Output cleanup (always applied):
  *   - De-duplication: the same Site ID-JC combination repeats many times
@@ -101,32 +101,23 @@ const SiteIdJc = (() => {
 
     /* ── Sheet finder ─────────────────────────────────────────── */
     /**
-     * Search the parsed sheets array for any sheet whose name contains "tracking".
-     * - Exactly 1 match → use it.
-     * - More than 1 match → return an error listing the ambiguous names.
-     * - No match → return { sheet: null }.
+     * Only these exact sheet names are read (case-insensitive, trimmed):
+     *   "Invoicing Track" — PC master (Total Task Tracking New 2026)
+     *   "POC3 Tracking"   — BH / POC master
+     * Every other sheet ("Total Tracking", "Old Tasks", …) is ignored.
+     * If a file holds both, "Invoicing Track" is used.
+     * No match → return { sheet: null } and the file is skipped.
      *
      * Returns { sheet, sheetType, error } where error is a string or null.
      */
+    const TARGET_SHEETS = ['Invoicing Track', 'POC3 Tracking'];
+
     function findTargetSheet(sheets) {
-        const matches = sheets.filter(s =>
-            s.name.toLowerCase().includes('tracking')
-        );
-
-        if (matches.length === 1) {
-            return { sheet: matches[0], sheetType: matches[0].name, error: null };
+        const norm = s => (s || '').toString().replace(/\s+/g, ' ').trim().toLowerCase();
+        for (const target of TARGET_SHEETS) {
+            const match = sheets.find(s => norm(s.name) === norm(target));
+            if (match) return { sheet: match, sheetType: match.name, error: null };
         }
-
-        if (matches.length > 1) {
-            const names = matches.map(s => `"${s.name}"`).join(', ');
-            return {
-                sheet: null,
-                sheetType: null,
-                error: `Multiple sheets containing "Tracking" found: ${names}. ` +
-                       `Please keep only the relevant sheet or rename the others.`,
-            };
-        }
-
         return { sheet: null, sheetType: null, error: null };
     }
 
@@ -487,7 +478,7 @@ const SiteIdJc = (() => {
 
                     if (!sheet) {
                         const names = sheets.map(s => `"${s.name}"`).join(', ');
-                        skipped.push(`"${file.name}" — no sheet containing "Tracking" found (available: ${names})`);
+                        skipped.push(`"${file.name}" — no "Invoicing Track" or "POC3 Tracking" sheet found (available: ${names})`);
                         continue;
                     }
 
